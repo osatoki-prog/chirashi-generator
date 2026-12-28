@@ -172,12 +172,12 @@ input[type="text"],input[type="number"],input[type="date"],select{width:100%;pad
             </select>
           </div>
           <div style="display:flex;align-items:flex-end;padding-bottom:7px">
-            <button class="btn btn-outline btn-block" onclick="genFromRange()">📅 日付篅囲で一括生成</button>
+            <button class="btn btn-outline btn-block" onclick="genFromRange()">📅 日付範囲で一括生成</button>
           </div>
         </div>
         <div class="row" style="margin-bottom:6px">
-          <div><label>開始日</label><input type="date" id="startDate" value="2026-02-25"></div>
-          <div><label>終了日</label><input type="date" id="endDate" value="2026-03-08"></div>
+          <div><label>開始日</label><input type="date" id="startDate" value="2026-02-25" onchange="renderFlyer()"></div>
+          <div><label>終了日</label><input type="date" id="endDate" value="2026-03-08" onchange="renderFlyer()"></div>
         </div>
         <button class="btn btn-primary btn-block" onclick="addP()" style="margin-bottom:8px">＋ 商品を追加</button>
         <div id="pList"></div>
@@ -248,6 +248,16 @@ function toast(m){const t=document.getElementById('toast');t.textContent=m;t.cla
 function updScale(v){document.getElementById('scaleV').textContent=v+'%';document.getElementById('flyerWrap').style.transform=`scale(${v/100})`}
 function wd(d){return WD[new Date(d+'T00:00:00').getDay()]}
 function dc(d){const w=new Date(d+'T00:00:00').getDay();return w===0?'sun':w===6?'sat':''}
+// 日付をその端末の年月日のまま YYYY-MM-DD にする（toISOString は世界標準時になり、日本では前日にずれる）
+function ymd(t){return`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`}
+// 画面・属性に入れる文字の無害化（「A&B」や引用符入りの商品名で表示が崩れるのを防ぐ）
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+// 「1,980」「¥1,980」「1980円」「５０％」も読む。数字でなければ null（空欄は 0）
+function num(v){
+  const t=String(v??'').normalize('NFKC').replace(/[¥\\円%,\s]/g,'');
+  if(t==='')return 0;
+  return /^\d+(\.\d+)?$/.test(t)?Math.round(Number(t)):null;
+}
 function fd(d){const t=new Date(d+'T00:00:00');return{m:t.getMonth()+1,d:t.getDate(),w:WD[t.getDay()]}}
 
 // Base Image
@@ -293,12 +303,12 @@ function renderPList(){
   document.getElementById('pList').innerHTML=products.map((p,i)=>{
     const w=p.date?wd(p.date):'';
     const ip=p.img?`<img src="${p.img}">`:'📷 商品画像';
-    return`<div class="product-item"><div class="ph"><span class="pn">#${i+1} ${p.date?p.date.slice(5)+' ('+w+')':''}</span><button class="btn btn-danger" onclick="rmP(${i})">✕</button></div><div class="pg"><div><label>日付</label><input type="date" value="${p.date}" onchange="upP(${i},'date',this.value)"></div><div><label>商品名</label><input type="text" value="${p.name}" onchange="upP(${i},'name',this.value)"></div><div><label>価格</label><input type="number" value="${p.price}" onchange="upP(${i},'price',+this.value)"></div><div><label>割引%</label><input type="number" value="${p.discount}" onchange="upP(${i},'discount',+this.value)"></div><div class="img-up">${ip}<input type="file" accept="image/*" onchange="upImg(${i},event)"></div></div></div>`;
+    return`<div class="product-item"><div class="ph"><span class="pn">#${i+1} ${p.date?p.date.slice(5)+' ('+w+')':''}</span><button class="btn btn-danger" onclick="rmP(${i})">✕</button></div><div class="pg"><div><label>日付</label><input type="date" value="${p.date}" onchange="upP(${i},'date',this.value)"></div><div><label>商品名</label><input type="text" value="${esc(p.name)}" onchange="upP(${i},'name',this.value)"></div><div><label>価格</label><input type="number" value="${p.price}" onchange="upP(${i},'price',+this.value)"></div><div><label>割引%</label><input type="number" value="${p.discount}" onchange="upP(${i},'discount',+this.value)"></div><div class="img-up">${ip}<input type="file" accept="image/*" onchange="upImg(${i},event)"></div></div></div>`;
   }).join('');
 }
 function addP(){
   let nd='';
-  if(products.length){const l=new Date(products[products.length-1].date+'T00:00:00');l.setDate(l.getDate()+1);nd=l.toISOString().slice(0,10);}
+  if(products.length){const l=new Date(products[products.length-1].date+'T00:00:00');if(isNaN(l))nd=document.getElementById('startDate').value;else{l.setDate(l.getDate()+1);nd=ymd(l);}}
   else nd=document.getElementById('startDate').value;
   products.push({date:nd,name:'',price:0,discount:0,img:''});renderPList();
 }
@@ -313,7 +323,7 @@ function genFromRange(){
   const e=new Date(document.getElementById('endDate').value+'T00:00:00');
   if(isNaN(s)||isNaN(e)||s>e){toast('有効な日付範囲を設定してください');return;}
   products=[];const c=new Date(s);
-  while(c<=e){products.push({date:c.toISOString().slice(0,10),name:'',price:0,discount:0,img:''});c.setDate(c.getDate()+1);}
+  while(c<=e){products.push({date:ymd(c),name:'',price:0,discount:0,img:''});c.setDate(c.getDate()+1);}
   renderPList();toast(`${products.length}日分生成しました`);
 }
 
@@ -322,17 +332,21 @@ function loadCSV(ev){
   const f=ev.target.files[0];if(!f)return;
   const r=new FileReader();
   r.onload=e=>{
-    const lines=e.target.result.trim().split('\n');
+    const lines=e.target.result.replace(/^\ufeff/,'').trim().split(/\r?\n/);
     const sep=lines[0].includes('\t')?'\t':',';
     let si=0;if(lines[0].toLowerCase().match(/日付|date|商品/))si=1;
-    const np=[];
+    const np=[],bad=[];
     for(let i=si;i<lines.length;i++){
       const c=csvParse(lines[i],sep);if(c.length<3)continue;
       let dt='';const dr=c[0].trim();
       if(/^\d{4}-\d{2}-\d{2}$/.test(dr))dt=dr;
       else if(/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(dr)){const p=dr.split('/');dt=`${p[0]}-${p[1].padStart(2,'0')}-${p[2].padStart(2,'0')}`;}
-      np.push({date:dt,name:c[1]?.trim()||'',price:parseInt(c[2])||0,discount:parseInt(c[3])||0,img:''});
+      const price=num(c[2]),discount=num(c[3]);
+      if(price===null||discount===null){bad.push(i+1);continue;}
+      np.push({date:dt,name:c[1]?.trim()||'',price,discount,img:''});
     }
+    // 違う値段のチラシを作らないよう、読めない行が1つでもあれば読み込まずに知らせる
+    if(bad.length){toast(`${bad.slice(0,5).join('・')}行目の価格か割引率が読めません。数字に直してください`);return;}
     if(np.length){
       products=np;
       const ds=products.map(p=>p.date).filter(d=>d);
@@ -350,10 +364,20 @@ function csvParse(line,sep){
 }
 function exportCSV(){
   let csv='日付,商品名,価格,割引率\n';
-  products.forEach(p=>csv+=`${p.date},"${p.name}",${p.price},${p.discount}\n`);
+  products.forEach(p=>csv+=`${p.date},"${String(p.name).replace(/"/g,'""')}",${p.price},${p.discount}\n`);
   const b=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='chirashi_data.csv';a.click();
   toast('CSV保存しました');
+}
+
+// 見出しの期間（開始日・終了日の欄から作る）
+function periodHTML(){
+  const one=id=>{
+    const v=document.getElementById(id).value;if(!v)return'';
+    const f=fd(v);
+    return`${v.slice(0,4)} ${f.m}/${f.d} <span style="background:#cc0000;color:#fff;padding:2px 8px;border-radius:10px;font-size:14px">${f.w}</span>`;
+  };
+  return[one('startDate'),one('endDate')].filter(Boolean).join(' <span style="color:#cc0000;margin:0 8px">▶</span> ');
 }
 
 // ===== Render Flyer =====
@@ -388,7 +412,7 @@ function renderFlyer(){
       <div style="background:#cc0000;color:#fff;display:inline-block;padding:4px 14px;border-radius:20px;font-size:18px;font-weight:900;transform:rotate(-5deg)">緊急開催!!</div>
       <div style="font-size:28px;font-weight:900;color:#333;margin-top:6px">卸問屋の</div>
       <div style="font-size:52px;font-weight:900;color:#cc0000;text-shadow:3px 3px 0 #fff,-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff;letter-spacing:2px">倉庫開放大特価SALE!!</div>
-      <div style="font-size:24px;font-weight:900;color:#333;margin-top:8px;background:rgba(255,255,255,.7);display:inline-block;padding:4px 16px;border-radius:8px">2026 2/25 <span style="background:#cc0000;color:#fff;padding:2px 8px;border-radius:10px;font-size:14px">水</span> <span style="color:#cc0000;margin:0 8px">▶</span> 2026 3/8 <span style="background:#cc0000;color:#fff;padding:2px 8px;border-radius:10px;font-size:14px">日</span></div>
+      <div style="font-size:24px;font-weight:900;color:#333;margin-top:8px;background:rgba(255,255,255,.7);display:inline-block;padding:4px 16px;border-radius:8px">${periodHTML()}</div>
     </div>`;
     footerHTML=`<div style="width:${fw}px;height:${footerH}px;background:#fff;padding:16px 20px;border-top:4px solid #cc0000;overflow:hidden">
       <div style="background:#f5f5f5;border:1px solid #ddd;border-radius:8px;padding:12px;margin-bottom:10px;display:flex;align-items:center;gap:14px">
@@ -427,12 +451,12 @@ function renderFlyer(){
   const cards=products.map(p=>{
     const f=p.date?fd(p.date):{m:'',d:'?',w:''};
     const cls=p.date?dc(p.date):'';
-    const im=p.img?`<img src="${p.img}" alt="${p.name}">`:`<div class="noi" style="font-size:${noiSize}px">📦</div>`;
+    const im=p.img?`<img src="${p.img}" alt="${esc(p.name)}">`:`<div class="noi" style="font-size:${noiSize}px">📦</div>`;
     const di=p.discount>0?`<div class="disc" style="font-size:${discSize}px"><span class="pct" style="font-size:${discPctSize}px">${p.discount}%</span>OFF</div>`:'';
     return`<div class="pcard" style="border-radius:${rad}px;height:${clampedCardH}px">
       <div class="pimg">${im}</div>
       <div class="dbadge ${cls}" style="padding:${badgePad}"><div class="dd" style="font-size:${badgeDdSize}px">${f.m}.${f.d}</div><div class="dw" style="font-size:${badgeDwSize}px">【${f.w}】</div></div>
-      <div class="pname-wrap"><div class="pname" style="font-size:${nameSize}px">${p.name||''}</div></div>
+      <div class="pname-wrap"><div class="pname" style="font-size:${nameSize}px">${esc(p.name)}</div></div>
       <div class="price-wrap">${di}<div class="pprice" style="font-size:${priceSize}px">${p.price.toLocaleString()}<span class="yen" style="font-size:${yenSize}px">円</span><span class="tax">(税込)</span></div></div>
     </div>`;
   }).join('');
@@ -454,6 +478,9 @@ function renderFlyer(){
 async function downloadFlyer(){
   toast('画像を生成中...');
   try{
+    // 直前の価格・商品の変更を必ず反映してから画像にする（「更新」の押し忘れで古い価格が出るのを防ぐ）
+    renderFlyer();
+    await Promise.all([...document.querySelectorAll('#flyer img')].map(i=>i.decode().catch(()=>{})));
     const c=await html2canvas(document.getElementById('flyer'),{scale:2,useCORS:true,allowTaint:true,backgroundColor:'#fff',logging:false});
     const a=document.createElement('a');
     a.download=`チラシ_${document.getElementById('startDate').value}_${document.getElementById('endDate').value}.png`;
